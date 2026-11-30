@@ -14,6 +14,7 @@ import {
   summarizeHealth,
   summarizeRuns,
   Wiki,
+  WikiConflictError,
 } from '../src/index.ts';
 import { garminFetch, syntheticRun, syntheticWellness } from './fixtures.ts';
 
@@ -136,5 +137,32 @@ test('wiki facts preserve provenance and require confirmation for conflicts', as
     assert.ok((await wiki.context()).pages.find((p) => p.page === 'zones')?.warning);
   } finally {
     await t.close();
+  }
+});
+
+test('concurrent training document saves preserve one complete update on disk', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'hub-training-'));
+  try {
+    const legacyPath = join(dir, 'plan-state.md');
+    await writeFile(legacyPath, '# Legacy plan history');
+    const first = new Wiki(dir);
+    const second = new Wiki(dir);
+    const { revision } = await first.readTrainingDocument();
+    assert.equal(revision, null);
+
+    const candidates = ['# Training\n\nFirst update\n', '# Training\n\nSecond update\n'];
+    const results = await Promise.allSettled([
+      first.saveTrainingDocument({ markdown: candidates[0], expected_revision: revision }),
+      second.saveTrainingDocument({ markdown: candidates[1], expected_revision: revision }),
+    ]);
+    const winner = results.findIndex((result) => result.status === 'fulfilled');
+    const loser = results.find((result) => result.status === 'rejected');
+    assert.notEqual(winner, -1);
+    assert.ok(loser?.reason instanceof WikiConflictError);
+    assert.equal((await new Wiki(dir).readTrainingDocument()).markdown, candidates[winner]);
+    assert.equal(await readFile(join(dir, 'training.md'), 'utf8'), candidates[winner]);
+    assert.equal(await readFile(legacyPath, 'utf8'), '# Legacy plan history');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

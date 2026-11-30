@@ -19,9 +19,9 @@ for conflicting or inferred facts. [Measurement rules](run-analysis-data.md) exp
 
 Training periods, plans, readiness and coaching interpretation belong to connected agents.
 The server stores measured data and calculates summaries on demand; it has no training-load model.
-MCP also persists agent-authored plan versions, athlete acceptance and dated journal entries in
-the private wiki. These documents have no server-side coaching interpretation. See
-[coaching storage](coaching-storage.md) for tools, provenance and concurrency rules.
+MCP stores the current plan in a single agent-authored Markdown file in the private wiki. Profile
+pages hold durable context such as long-term goals, recurring availability and training zones.
+See [coaching storage](coaching-storage.md) for the tool contract and write rules.
 
 ## Imports
 
@@ -66,8 +66,8 @@ include the method, route template, status, duration, and a server-generated req
 (`reqId`). MCP logs also report JSON-RPC outcomes for HTTP and stdio, with registered tool
 names, durations, and successful tool response sizes. HTTP and JSON-RPC entries for the same
 MCP request share `reqId`. An MCP tool can fail even when its HTTP request returns 200.
-A plan acceptance revision conflict adds the allowlisted `error_code` `PLAN_REVISION_CONFLICT`
-to the MCP call log. Revision values and the active plan reference are returned to the client.
+A wiki revision conflict adds the allowlisted `error_code` `WIKI_REVISION_CONFLICT`
+to the MCP call log. The client can reread the affected wiki content to get its current revision.
 A disconnected HTTP request emits an abort entry. Pending MCP calls log cancellation or
 transport closure, and rejected response writes log a send failure.
 
