@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/edge33/ai-run-coach/compare/v0.2.2...v0.3.0) (2026-11-30)
+
+
+### Features
+
+* simplify coaching to a single training plan ([#60](https://github.com/edge33/ai-run-coach/issues/60)) ([b9fdd5f](https://github.com/edge33/ai-run-coach/commit/b9fdd5f7065caacb3dccc2dbad63fa6c4537c8ba))
+
 ## [0.2.2](https://github.com/edge33/ai-run-coach/compare/v0.2.1...v0.2.2) (2026-11-30)
 
 
