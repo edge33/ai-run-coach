@@ -97,7 +97,9 @@ export async function executeSync(
   options: {
     fetch?: typeof fetch;
     signal?: AbortSignal;
-    logger?: Logger;
+    logger?: {
+      child(bindings: { sync_id: string }): Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>;
+    };
     gate?: GarminRequestGate;
   } = {},
 ) {

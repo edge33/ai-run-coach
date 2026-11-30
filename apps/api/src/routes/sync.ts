@@ -69,6 +69,7 @@ export function registerSyncRoutes(
       try {
         return await executeSync(store, config, run.id, {
           gate: requestGate,
+          logger: request.log,
           signal: AbortSignal.any([shutdown, disconnected.signal]),
         });
       } finally {

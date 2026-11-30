@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { statusSchema } from '@hub/contracts';
 import {
   type Config,
@@ -7,9 +8,10 @@ import {
   isAllowedRequest,
   logger,
   SyncBusyError,
+  watchHttpResponse,
 } from '@hub/core';
 import type { Store } from '@hub/db';
-import Fastify, { LogController } from 'fastify';
+import Fastify, { type FastifyBaseLogger, LogController } from 'fastify';
 import { z } from 'zod';
 import { registerHealthRoutes } from './routes/health.ts';
 import { registerRunsRoutes } from './routes/runs.ts';
@@ -17,9 +19,14 @@ import { response } from './routes/schemas.ts';
 import { registerSummariesRoutes } from './routes/summaries.ts';
 import { registerSyncRoutes } from './routes/sync.ts';
 
-export function buildApp(store: Store, config: Config) {
+export function buildApp(
+  store: Store,
+  config: Config,
+  log: FastifyBaseLogger = logger.child({ service: 'api' }),
+) {
   const app = Fastify({
-    loggerInstance: logger,
+    loggerInstance: log,
+    genReqId: () => randomUUID(),
     logController: new LogController({ disableRequestLogging: true }),
     bodyLimit: 65536,
     ajv: { customOptions: { removeAdditional: false } },
@@ -28,6 +35,7 @@ export function buildApp(store: Store, config: Config) {
   const shutdown = new AbortController();
   const requestGate = new GarminRequestGate({ intervalMs: config.garminRequestIntervalMs });
 
+  app.addHook('onRequest', watchHttpResponse);
   app.addHook('onRequest', async (request, reply) => {
     if (request.url === '/healthz') return;
 
@@ -41,7 +49,7 @@ export function buildApp(store: Store, config: Config) {
       return reply.code(415).send({ error: 'JSON_REQUIRED' });
   });
 
-  app.setErrorHandler(async (error, _request, reply) => {
+  app.setErrorHandler(async (error, request, reply) => {
     if (error instanceof GarminRateLimitError) {
       const seconds = error.cooldownUntil
         ? Math.max(0, Math.ceil((Date.parse(error.cooldownUntil) - Date.now()) / 1000))
@@ -73,7 +81,7 @@ export function buildApp(store: Store, config: Config) {
     if (requestError.statusCode && requestError.statusCode < 500)
       return reply.code(requestError.statusCode).send({ error: 'INVALID_REQUEST' });
 
-    logger.error({ code: 'API_FAILURE' }, 'Request failed');
+    request.log.error({ code: 'API_FAILURE' }, 'Request failed');
 
     return reply.code(500).send({ error: 'INTERNAL_ERROR' });
   });
