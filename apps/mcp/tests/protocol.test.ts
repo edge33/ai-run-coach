@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
@@ -7,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { runSampleSchema } from '@hub/contracts';
-import { CoachingWiki, loadConfig } from '@hub/core';
+import { loadConfig } from '@hub/core';
 import { Store } from '@hub/db';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -43,7 +42,7 @@ test('MCP client discovers bounded semantic tools, validates inputs, and never i
   await client.connect(right);
   try {
     const listed = await client.listTools();
-    assert.equal(listed.tools.length, 18);
+    assert.equal(listed.tools.length, 14);
     assert.ok(listed.tools.every((tool) => !['sql', 'fetch', 'sync'].includes(tool.name)));
     const result = await client.callTool({ name: 'get_data_status', arguments: {} });
     const content = result.content as { type: string; text: string }[];
@@ -133,7 +132,7 @@ test('Streamable HTTP initializes, lists and calls tools; validates Origin and m
       payload: { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
     });
     assert.equal(tools.statusCode, 200);
-    assert.equal(tools.json().result.tools.length, 18);
+    assert.equal(tools.json().result.tools.length, 14);
     const call = await app.inject({
       method: 'POST',
       url: '/mcp',
@@ -368,11 +367,12 @@ test('native TypeScript stdio process emits only MCP protocol and returns the sa
   }
 });
 
-test('MCP persists draft plans, explicit acceptance and attributed journal entries without syncing', async () => {
+test('MCP saves one training document and rejects stale replacements', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'hub-coaching-mcp-'));
   const store = new Store(':memory:');
   await store.initialize();
-  const server = createMcpServer(store, loadConfig({ WIKI_PATH: join(dir, 'wiki') }));
+  const { logger, entries } = captureLogs();
+  const server = createMcpServer(store, loadConfig({ WIKI_PATH: join(dir, 'wiki') }), logger);
   const client = new Client({ name: 'coach-test', version: '1' });
   const [left, right] = InMemoryTransport.createLinkedPair();
   await server.connect(left);
@@ -382,215 +382,91 @@ test('MCP persists draft plans, explicit acceptance and attributed journal entri
   const decode = (result: Awaited<ReturnType<typeof call>>) =>
     JSON.parse((result.content as { text: string }[])[0].text);
   try {
-    const operationId = randomUUID();
-    const draft = {
-      plan_id: 'consistency',
-      operation_id: operationId,
-      expected_version: 0,
-      plan: {
-        start: '2026-11-16',
-        end: '2026-11-22',
-        timezone: 'Europe/Rome',
-        objective: 'Consistent running',
-        context: 'User has three available days',
-        evidence: 'User report on 2026-11-15; no measured history',
-        change_reason: 'Initial plan',
-        sessions: [
-          {
-            id: randomUUID(),
-            date: '2026-11-16',
-            purpose: 'Easy run',
-            duration_s: 1200,
-            distance_m: null,
-            intensity: 'Easy',
-            instructions: 'Run comfortably',
-            alternative: null,
-          },
-        ],
-      },
-    };
-    const saved = await call('save_training_plan', draft);
-    assert.equal(saved.isError, undefined);
-    assert.equal(decode(saved).version, 1);
-    assert.deepEqual(decode(await call('save_training_plan', draft)), decode(saved));
-    let listed = decode(await call('list_training_plans', {}));
-    assert.equal(listed.active, null);
-    const accepted = await call('decide_training_plan', {
-      operation_id: randomUUID(),
-      expected_revision: listed.revision,
-      action: 'accept',
-      target: { plan_id: 'consistency', version: 1 },
-      confirmation: 'User: Yes, follow version 1',
+    const read = () => call('read_training_document', {});
+    const initial = decode(await read());
+    assert.deepEqual(initial, { markdown: null, revision: null });
+
+    const profile = await call('record_athlete_fact', {
+      page: 'availability',
+      key: 'preferred_long_run_day',
+      value: 'Saturday',
+      source: 'Athlete prefers Saturdays for long runs.',
+      expected_revision: null,
     });
-    assert.equal(accepted.isError, undefined);
-    listed = decode(await call('list_training_plans', {}));
-    assert.equal(listed.active.version, 1);
-    assert.equal(
-      decode(await call('read_training_plan', { plan_id: 'consistency', version: 1 })).status,
-      'accepted',
-    );
-    const stale = await call('save_training_plan', { ...draft, operation_id: randomUUID() });
+    assert.equal(profile.isError, undefined);
+    const readAvailability = async () =>
+      decode(await call('read_wiki_page', { page: 'availability' }));
+    const availability = await readAvailability();
+    assert.equal(availability.facts[0].value, 'Saturday');
+    assert.deepEqual(decode(await read()), initial);
+
+    const markdown = [
+      '# Current plan',
+      'Build consistency. Review on 2026-11-23.',
+      '2026-11-17: 20 minutes easy.',
+      '2026-11-21: 40 minutes easy. 🏃',
+    ].join('\n\n');
+    const input = { markdown, expected_revision: initial.revision };
+    const saved = await call('save_training_document', input);
+    assert.equal(saved.isError, undefined);
+    const { revision } = decode(saved);
+    assert.match(revision, /^[a-f0-9]{64}$/);
+    assert.deepEqual(decode(await read()), { markdown, revision });
+    assert.deepEqual(decode(await call('save_training_document', input)), { revision });
+
+    const amended = markdown.replace('2026-11-21', '2026-11-22');
+    const updated = await call('save_training_document', {
+      markdown: amended,
+      expected_revision: revision,
+    });
+    assert.equal(updated.isError, undefined);
+    const stale = await call('save_training_document', input);
     assert.equal(stale.isError, true);
-    assert.match(JSON.stringify(stale.content), /Plan changed/);
-    const invalid = await call('save_training_plan', {
-      ...draft,
-      operation_id: randomUUID(),
-      expected_version: 1,
-      plan: { ...draft.plan, sessions: [{ ...draft.plan.sessions[0], date: '2026-12-01' }] },
+    assert.match(JSON.stringify(stale.content), /Wiki revision changed/);
+    assert.deepEqual(stale.structuredContent, { error: { code: 'WIKI_REVISION_CONFLICT' } });
+    const conflictLog = entries.find((entry) => entry.error_code === 'WIKI_REVISION_CONFLICT');
+    assert.equal(conflictLog?.tool, 'save_training_document');
+    assert.equal(conflictLog?.outcome, 'tool_error');
+
+    const invalid = await call('save_training_document', {
+      markdown: 'a'.repeat(20001),
+      expected_revision: decode(updated).revision,
     });
     assert.equal(invalid.isError, true);
-    const report = {
-      id: randomUUID(),
-      date: '2026-11-15',
-      kind: 'check_in',
-      author: 'athlete',
-      content: 'Slept poorly last night',
-      source: 'User: Slept poorly last night',
-      applies_until: null,
-      session: { plan_id: 'consistency', session_id: draft.plan.sessions[0].id },
-      activity_id: null,
-      replaces: null,
-    };
-    assert.equal((await call('append_coaching_journal', report)).isError, undefined);
-    const journal = decode(
-      await call('read_coaching_journal', { start: '2026-11-15', end: '2026-11-15' }),
-    );
-    assert.equal(journal.total, 1);
-    assert.equal(journal.items[0].author, 'athlete');
-    assert.equal(
-      (await call('read_coaching_journal', { start: '2026-11-16', end: '2026-11-15' })).isError,
-      true,
-    );
+    assert.deepEqual(decode(await read()), {
+      markdown: amended,
+      revision: decode(updated).revision,
+    });
+
+    const stopped = '# Current plan\n\nNo upcoming sessions.';
+    const stop = await call('save_training_document', {
+      markdown: stopped,
+      expected_revision: decode(updated).revision,
+    });
+    assert.equal(stop.isError, undefined);
+    assert.deepEqual(decode(await read()), { markdown: stopped, revision: decode(stop).revision });
+    assert.deepEqual(await readAvailability(), availability);
     assert.equal((await store.syncHistory()).length, 0);
+
     const tools = (await client.listTools()).tools;
-    assert.equal(
-      tools.find((tool) => tool.name === 'save_training_plan')?.annotations?.readOnlyHint,
-      false,
+    assert.deepEqual(
+      tools
+        .filter((tool) => tool.name.includes('training'))
+        .map((tool) => tool.name)
+        .sort(),
+      ['read_training_document', 'save_training_document'],
     );
     assert.equal(
-      tools.find((tool) => tool.name === 'read_coaching_journal')?.annotations?.readOnlyHint,
+      tools.find((tool) => tool.name === 'read_training_document')?.annotations?.readOnlyHint,
       true,
     );
+    const saveTool = tools.find((tool) => tool.name === 'save_training_document');
+    assert.equal(saveTool?.annotations?.readOnlyHint, false);
+    assert.equal(saveTool?.annotations?.destructiveHint, true);
   } finally {
     await client.close();
     await server.close();
     await store.close();
     await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test('HTTP plan revision conflicts explain recovery and log only the error code', async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), 'hub-coaching-conflict-'));
-  const wiki = new CoachingWiki(dir);
-  const store = new Store(':memory:');
-  await store.initialize();
-  const { logger, entries } = captureLogs();
-  const app = buildMcpApp(
-    store,
-    loadConfig({ WIKI_PATH: dir, APP_ORIGINS: 'http://localhost' }),
-    logger,
-  );
-  t.after(async () => {
-    await app.close();
-    await store.close();
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  const target = { plan_id: 'private-plan', version: 1 };
-  const draft = {
-    plan_id: target.plan_id,
-    operation_id: randomUUID(),
-    expected_version: 0,
-    plan: {
-      start: '2026-11-16',
-      end: '2026-11-22',
-      timezone: 'Europe/Rome',
-      objective: 'Consistent running',
-      context: 'User has three available days',
-      evidence: 'User report on 2026-11-15',
-      change_reason: 'Initial plan',
-      sessions: [],
-    },
-  };
-  await wiki.savePlan(draft);
-  const decision = {
-    operation_id: randomUUID(),
-    expected_revision: null,
-    action: 'accept' as const,
-    target,
-    confirmation: 'private-confirmation',
-  };
-  const accepted = await wiki.decidePlan(decision);
-  assert.ok(accepted.revision);
-  await wiki.savePlan({
-    ...draft,
-    operation_id: randomUUID(),
-    expected_version: 1,
-    plan: { ...draft.plan, change_reason: 'Updated draft' },
-  });
-  const expectedRevision = randomUUID();
-  const operationId = randomUUID();
-  const response = await app.inject({
-    method: 'POST',
-    url: '/mcp',
-    headers: {
-      accept: 'application/json, text/event-stream',
-      'content-type': 'application/json',
-    },
-    payload: {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'tools/call',
-      params: {
-        name: 'decide_training_plan',
-        arguments: { ...decision, expected_revision: expectedRevision, operation_id: operationId },
-      },
-    },
-  });
-  assert.equal(response.statusCode, 200);
-  const { result } = response.json();
-  assert.equal(result.isError, true);
-  assert.match(
-    result.content[0].text,
-    /expected_revision.*list_training_plans.*active is non-null.*read_training_plan/,
-  );
-  assert.match(
-    result.content[0].text,
-    /If the revisions differ, start again with list_training_plans/,
-  );
-  assert.match(
-    result.content[0].text,
-    /revision from the same list_training_plans response.*expected_revision.*fresh operation_id/,
-  );
-  assert.deepEqual(result.structuredContent.error, {
-    code: 'PLAN_REVISION_CONFLICT',
-    expected_revision: expectedRevision,
-    current_revision: accepted.revision,
-    active: target,
-  });
-  const listed = await wiki.listPlans({});
-  assert.equal(listed.revision, accepted.revision);
-  assert.deepEqual(listed.active, target);
-  assert.equal(listed.items[0].latest_version, 2);
-
-  const callLog = entries.find((entry) => entry.event === 'mcp_call');
-  const requestLog = entries.find((entry) => entry.event === 'http_request');
-  assert.equal(callLog?.level, 40);
-  assert.equal(callLog?.tool, 'decide_training_plan');
-  assert.equal(callLog?.outcome, 'tool_error');
-  assert.equal(callLog?.error_code, 'PLAN_REVISION_CONFLICT');
-  assert.equal(typeof callLog?.reqId, 'string');
-  assert.equal(requestLog?.reqId, callLog.reqId);
-  assert.equal(requestLog?.status, 200);
-
-  const logs = JSON.stringify(entries);
-  for (const value of [
-    target.plan_id,
-    decision.confirmation,
-    accepted.revision,
-    expectedRevision,
-    operationId,
-  ]) {
-    assert.ok(!logs.includes(value));
   }
 });

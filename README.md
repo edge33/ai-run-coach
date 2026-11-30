@@ -26,9 +26,10 @@ for contributors to this repository.
 3. Connect your agent to your hub's MCP endpoint (or stdio server) with the coaching storage tools
    available. This repository does not install or activate an agent automatically.
 
-The skill covers goals, availability, training/recovery analysis, plans, check-ins and private wiki
-memory. Saved plans remain drafts until you accept a specific version. Each athlete should use
-their own hub/wiki; keep personal MCP configuration outside Git.
+The coach keeps the current plan in one private Markdown file and uses the existing wiki pages
+for durable athlete context. It saves clearly requested plans and edits directly and saves proposals
+beyond your request after you agree. Each athlete should use their own hub/wiki and keep personal MCP
+configuration outside Git.
 
 ## Develop locally
 
@@ -77,7 +78,7 @@ when merging; check Node/pnpm versions together and run manual image validation 
 ## Documentation
 
 - [Architecture](docs/architecture.md): components, imports and failure handling.
-- [Coaching storage](docs/coaching-storage.md): versioned plans, acceptance and dated journal tools.
+- [Coaching storage](docs/coaching-storage.md): the training document and its MCP tools.
 - [Measurements](docs/run-analysis-data.md): what the stored values mean and their limitations.
 - [Storage and deployment](docs/storage.md): Docker, persistence and Nginx Proxy Manager.
 - [Releases](docs/releases.md): Release Please, tags and GHCR setup.

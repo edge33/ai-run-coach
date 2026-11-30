@@ -1,19 +1,17 @@
 # Current work
 
-Updated 2026-11-30.
-
 ## Status
 
-API and MCP troubleshooting logs are implemented on `feat/api-mcp-logging`, based on
-`be825c6` from `origin/main`. The separate worktree is `/tmp/ai-run-coach-logging`.
-See [runtime and operations](architecture.md#runtime-and-operations) for log fields and levels.
+The single-file coaching plan replaces versioned plans and the coaching journal. The coach edits
+`training.md` directly and uses profile pages for durable athlete context. MCP transport logging
+reports a safe error code for wiki revision conflicts.
 
 ## Validation
 
-- Frozen dependency install, Biome check, typecheck, lint, tests, and build passed.
-- All 89 tests passed with localhost and subprocess access. Logging coverage includes serialized
-  privacy checks, HTTP/RPC and HTTP/import request IDs, disconnects, cancellation, and failed writes.
+Frozen install, Biome check, typecheck, lint, tests and build passed on the PR branch. MCP tests
+cover plan replacement, stopping the schedule, stale writes, and profile isolation.
 
 ## Next action
 
-Review the pull request and merge it to trigger Release Please. No implementation blockers.
+Review the pull request. Follow the [coaching storage guide](coaching-storage.md) to carry an
+accepted schedule forward during upgrade if needed.

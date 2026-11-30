@@ -246,6 +246,26 @@ export const factInputSchema = z
   .strict();
 export type FactInput = z.infer<typeof factInputSchema>;
 
+// Keep the full Markdown document within the MCP result budget, including JSON escapes.
+export const trainingMarkdownSchema = z
+  .string()
+  .max(20000)
+  .regex(/\S/, 'Training document must contain text')
+  .refine(
+    (markdown) => !/\p{Surrogate}/u.test(markdown),
+    'Training document must be valid Unicode',
+  );
+export const saveTrainingDocumentSchema = z
+  .object({
+    markdown: trainingMarkdownSchema,
+    expected_revision: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .nullable(),
+  })
+  .strict();
+export type SaveTrainingDocument = z.infer<typeof saveTrainingDocumentSchema>;
+
 export function addDays(date: string, days: number): string {
   const value = new Date(`${dateSchema.parse(date)}T00:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
@@ -265,5 +285,3 @@ export function validateRange(input: DateRange, maxDays = 3660): DateRange {
   if (days < 1 || days > maxDays) throw new Error(`Date range must contain 1–${maxDays} days`);
   return range;
 }
-
-export * from './coaching.ts';

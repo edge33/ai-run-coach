@@ -1,4 +1,4 @@
-import { PlanRevisionConflictError } from '@hub/core';
+import { WikiConflictError } from '@hub/core';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
   CancelledNotificationSchema,
@@ -34,7 +34,7 @@ export function logMcpTransport(
     details?: {
       rpc_code?: number;
       bytes?: number;
-      error_code?: typeof PlanRevisionConflictError.code;
+      error_code?: typeof WikiConflictError.code;
     },
   ) {
     // Close or cancellation can settle a call while its response is being sent.
@@ -117,9 +117,9 @@ export function logMcpTransport(
         error &&
         typeof error === 'object' &&
         'code' in error &&
-        error.code === PlanRevisionConflictError.code;
+        error.code === WikiConflictError.code;
       finishCall(id, call, rpcError ? 'rpc_error' : toolError ? 'tool_error' : 'success', {
-        error_code: revisionConflict ? PlanRevisionConflictError.code : undefined,
+        error_code: revisionConflict ? WikiConflictError.code : undefined,
         rpc_code: rpcError ? message.error.code : undefined,
         bytes: typeof text === 'string' ? Buffer.byteLength(text) : undefined,
       });
