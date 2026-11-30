@@ -66,6 +66,8 @@ include the method, route template, status, duration, and a server-generated req
 (`reqId`). MCP logs also report JSON-RPC outcomes for HTTP and stdio, with registered tool
 names, durations, and successful tool response sizes. HTTP and JSON-RPC entries for the same
 MCP request share `reqId`. An MCP tool can fail even when its HTTP request returns 200.
+A plan acceptance revision conflict adds the allowlisted `error_code` `PLAN_REVISION_CONFLICT`
+to the MCP call log. Revision values and the active plan reference are returned to the client.
 A disconnected HTTP request emits an abort entry. Pending MCP calls log cancellation or
 transport closure, and rejected response writes log a send failure.
 

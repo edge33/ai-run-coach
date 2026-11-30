@@ -21,6 +21,7 @@ import {
   type Config,
   dataStatus,
   logger,
+  PlanRevisionConflictError,
   summarizeHealth,
   summarizeRuns,
   Wiki,
@@ -71,6 +72,20 @@ export function createMcpServer(
           if (text.length > 128000) throw new Error('RESULT_TOO_LARGE');
           return { content: [{ type: 'text' as const, text }] };
         } catch (error) {
+          if (error instanceof PlanRevisionConflictError) {
+            const text =
+              `${error.message} Call list_training_plans. If active is non-null, pass that reference to read_training_plan and review that version. ` +
+              'If you read a plan, compare the read revision with the list revision. If the revisions differ, start again with list_training_plans. ' +
+              'If the athlete’s confirmation still applies, retry using the revision from the same list_training_plans response as expected_revision and a fresh operation_id. ' +
+              'If the change affects what the athlete approved, ask them to confirm again before retrying.';
+            return {
+              isError: true,
+              content: [{ type: 'text' as const, text }],
+              structuredContent: {
+                error: { code: PlanRevisionConflictError.code, ...error.details },
+              },
+            };
+          }
           const message =
             error instanceof WikiConflictError || error instanceof CoachingConflictError
               ? error.message
@@ -206,7 +221,7 @@ export function createMcpServer(
   );
   tool(
     'decide_training_plan',
-    'Accept a specific version or cancel the active version only after explicit athlete agreement. Include their confirmation statement and the revision from a current plan read. Acceptance supersedes any previous active version. Identical operation_id retries are safe.',
+    'Accept a specific version or cancel the active version only after explicit athlete agreement. Include their confirmation statement and copy revision from list_training_plans into expected_revision, including null. This revision tracks acceptance and cancellation. latest_version tracks saved plan versions. Acceptance supersedes any previous active version. Identical operation_id retries are safe.',
     planDecisionSchema.shape,
     (q) => coaching.decidePlan(q),
     false,

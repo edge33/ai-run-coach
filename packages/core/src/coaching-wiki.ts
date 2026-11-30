@@ -24,6 +24,21 @@ import { atomicWikiWrite, readWikiFile } from './wiki-files.ts';
 
 export class CoachingConflictError extends Error {}
 
+export class PlanRevisionConflictError extends CoachingConflictError {
+  static readonly code = 'PLAN_REVISION_CONFLICT';
+
+  readonly details: {
+    expected_revision: string | null;
+    current_revision: string | null;
+    active: PlanReference | null;
+  };
+
+  constructor(details: PlanRevisionConflictError['details']) {
+    super('The supplied expected_revision does not match the current plan acceptance revision.');
+    this.details = details;
+  }
+}
+
 async function names(path: string) {
   try {
     return await readdir(path);
@@ -198,9 +213,11 @@ export class CoachingWiki {
         return { decision: previous, active: state.active, revision: state.revision };
       }
       if (input.expected_revision !== state.revision)
-        throw new CoachingConflictError(
-          'Plan acceptance changed. Read the active plan and review the decision again.',
-        );
+        throw new PlanRevisionConflictError({
+          expected_revision: input.expected_revision,
+          current_revision: state.revision,
+          active: state.active,
+        });
       if (!(await this.version(input.target)))
         throw new CoachingConflictError('Unknown plan version.');
       if (input.action === 'cancel' && !same(state.active, input.target))

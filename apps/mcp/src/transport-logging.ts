@@ -1,3 +1,4 @@
+import { PlanRevisionConflictError } from '@hub/core';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import {
   CancelledNotificationSchema,
@@ -30,7 +31,11 @@ export function logMcpTransport(
     id: RequestId,
     call: PendingCall,
     outcome: Outcome,
-    details?: { rpc_code?: number; bytes?: number },
+    details?: {
+      rpc_code?: number;
+      bytes?: number;
+      error_code?: typeof PlanRevisionConflictError.code;
+    },
   ) {
     // Close or cancellation can settle a call while its response is being sent.
     if (pending.get(id) !== call) return;
@@ -103,7 +108,18 @@ export function logMcpTransport(
       const toolError = !rpcError && message.result.isError === true;
       const content = !rpcError && !toolError && call.tool ? message.result.content : undefined;
       const text = Array.isArray(content) ? content[0]?.text : undefined;
+      const structured = toolError ? message.result.structuredContent : undefined;
+      const error =
+        structured && typeof structured === 'object' && 'error' in structured
+          ? structured.error
+          : undefined;
+      const revisionConflict =
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        error.code === PlanRevisionConflictError.code;
       finishCall(id, call, rpcError ? 'rpc_error' : toolError ? 'tool_error' : 'success', {
+        error_code: revisionConflict ? PlanRevisionConflictError.code : undefined,
         rpc_code: rpcError ? message.error.code : undefined,
         bytes: typeof text === 'string' ? Buffer.byteLength(text) : undefined,
       });
