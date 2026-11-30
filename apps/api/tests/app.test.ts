@@ -12,6 +12,7 @@ import {
   syntheticRun,
   syntheticWellness,
 } from '../../../packages/core/tests/fixtures.ts';
+import { captureLogs } from '../../../packages/core/tests/logging-fixture.ts';
 import { buildApp } from '../src/app.ts';
 
 test('HTTP reads expose Garmin laps, splits and samples locally and enforce schemas and origins', async () => {
@@ -96,6 +97,65 @@ test('HTTP reads expose Garmin laps, splits and samples locally and enforce sche
     assert.equal(calls, 0);
   } finally {
     globalThis.fetch = originalFetch;
+    await app.close();
+    await store.close();
+  }
+});
+
+test('API logs route templates and HTTP outcomes without request data', async () => {
+  const { logger, entries } = captureLogs('debug');
+  const store = new Store(':memory:');
+  await store.initialize();
+  const app = buildApp(store, loadConfig({ APP_ORIGINS: 'http://localhost' }), logger);
+  try {
+    const status = await app.inject('/api/status');
+    assert.equal(status.statusCode, 200);
+    const rejected = await app.inject({
+      url: '/api/runs/private-record?private-query=hidden',
+      headers: { authorization: 'private-token', 'request-id': 'private-request-id' },
+    });
+    assert.equal(rejected.statusCode, 400);
+    assert.equal((await app.inject('/private-route')).statusCode, 404);
+    assert.ok(entries.every((entry) => entry.event !== 'http_request_aborted'));
+    const requests = entries.filter((entry) => entry.event === 'http_request');
+    assert.deepEqual(
+      requests.map(({ method, route, status, level }) => ({ method, route, status, level })),
+      [
+        { method: 'GET', route: '/api/status', status: 200, level: 30 },
+        { method: 'GET', route: '/api/runs/:id', status: 400, level: 40 },
+        { method: 'GET', route: undefined, status: 404, level: 40 },
+      ],
+    );
+    assert.equal(new Set(requests.map((entry) => entry.reqId)).size, 3);
+    assert.ok(requests.every((entry) => typeof entry.duration_ms === 'number'));
+    assert.doesNotMatch(JSON.stringify(entries), /private-/);
+  } finally {
+    await app.close();
+    await store.close();
+  }
+});
+
+test('a failed HTTP write logs an abort without a completion', async () => {
+  const { logger, entries } = captureLogs();
+  const store = new Store(':memory:');
+  await store.initialize();
+  const app = buildApp(store, loadConfig({ APP_ORIGINS: 'http://localhost' }), logger);
+  const writeError = new Error('synthetic response write error');
+  app.get('/write-error', async (_request, reply) => {
+    reply.hijack();
+    reply.raw.emit('error', writeError);
+    reply.raw.destroy();
+  });
+
+  try {
+    await assert.rejects(app.inject('/write-error'), writeError);
+    assert.deepEqual(
+      entries
+        .filter((entry) => entry.route === '/write-error')
+        .map(({ event, level }) => ({ event, level })),
+      [{ event: 'http_request_aborted', level: 40 }],
+    );
+  } finally {
     await app.close();
     await store.close();
   }
@@ -252,7 +312,8 @@ test('disconnecting the UI request cancels its import', async () => {
 
   const store = new Store(config.databasePath);
   await store.initialize();
-  const app = buildApp(store, config);
+  const { logger, entries } = captureLogs();
+  const app = buildApp(store, config, logger);
   const originalFetch = globalThis.fetch;
   let fetching: () => void = () => {};
   let cancelled: () => void = () => {};
@@ -301,6 +362,18 @@ test('disconnecting the UI request cancels its import', async () => {
     await app.close();
 
     assert.equal((await store.syncRun(run.id))?.status, 'interrupted');
+    const abort = entries.find((entry) => entry.event === 'http_request_aborted');
+    assert.ok(abort);
+    assert.equal(abort.route, '/api/sync-runs');
+    assert.equal(abort.method, 'POST');
+    assert.equal(abort.level, 40);
+    assert.equal(typeof abort.reqId, 'string');
+    const sync = entries.find((entry) => entry.event === 'sync_started');
+    assert.equal(sync?.sync_id, run.id);
+    assert.equal(sync?.reqId, abort.reqId);
+    assert.ok(
+      !entries.some((entry) => entry.event === 'http_request' && entry.reqId === abort.reqId),
+    );
     assert.equal(await store.acquireLease('next-sync'), true);
     await store.releaseLease('next-sync');
   } finally {

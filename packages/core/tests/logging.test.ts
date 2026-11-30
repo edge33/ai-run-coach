@@ -1,24 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Store } from '@hub/db';
-import pino from 'pino';
 import { GarminClient } from '../src/garmin/client.ts';
 import { garminResponses } from '../src/garmin/schemas.ts';
 import { beginSync, executeSync, loadConfig } from '../src/index.ts';
 import { garminFetch } from './fixtures.ts';
-
-function captureLogs(level = 'info') {
-  const entries: Record<string, unknown>[] = [];
-  const logger = pino(
-    { level, base: undefined, timestamp: false },
-    {
-      write: (line) => {
-        entries.push(JSON.parse(line));
-      },
-    },
-  );
-  return { logger, entries };
-}
+import { captureLogs } from './logging-fixture.ts';
 
 test('rate-limited imports log endpoint, retry guidance and failed outcome without private data or retries', async () => {
   const store = new Store(':memory:');

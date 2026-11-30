@@ -1,4 +1,4 @@
-import { loadConfig } from '@hub/core';
+import { loadConfig, logger } from '@hub/core';
 import { Store } from '@hub/db';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { createMcpServer } from './tools.ts';
@@ -6,7 +6,7 @@ import { createMcpServer } from './tools.ts';
 const config = loadConfig();
 const store = new Store(config.databasePath);
 await store.assertReady();
-const server = createMcpServer(store, config);
+const server = createMcpServer(store, config, logger.child({ service: 'mcp', transport: 'stdio' }));
 await server.connect(new StdioServerTransport());
 let closing = false;
 async function close() {

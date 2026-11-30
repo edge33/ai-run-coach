@@ -61,10 +61,20 @@ The image health check probes all three services locally. Unexpected service exi
 container; health status alone does not trigger Docker's restart policy. Shutdown has a
 25-second deadline inside Compose's 30-second grace. See [deployment](storage.md).
 
-Logs go to stderr. `LOG_LEVEL=info` shows import progress and failures; `debug` adds request
-summaries. Events share a `sync_id` and safe counts/status/timing. Staged counts are not published
-counts. Logs exclude credentials, athlete measurements and upstream bodies. The proxy timeout
-is 300 seconds, so a long synchronous import can outlast the proxy connection.
+Structured logs go to stderr. At the default `LOG_LEVEL=info`, API and MCP HTTP logs
+include the method, route template, status, duration, and a server-generated request ID
+(`reqId`). MCP logs also report JSON-RPC outcomes for HTTP and stdio, with registered tool
+names, durations, and successful tool response sizes. HTTP and JSON-RPC entries for the same
+MCP request share `reqId`. An MCP tool can fail even when its HTTP request returns 200.
+A disconnected HTTP request emits an abort entry. Pending MCP calls log cancellation or
+transport closure, and rejected response writes log a send failure.
+
+Application request and call logs use allowlisted metadata and omit request paths with record
+IDs, query strings, headers, MCP arguments and results, athlete content, and raw errors. Set
+`LOG_LEVEL=debug` to include successful health probes and Garmin request summaries. Import
+progress records include both `reqId` and `sync_id`, plus safe counts, status, and timing. Staged counts are
+distinct from published counts. The proxy timeout is 300 seconds, so a long synchronous
+import can outlast the proxy connection.
 
 [Release automation](releases.md) publishes tagged images; it does not deploy them or import data.
 There is a core export function, but no general import/export CLI or built-in backup system.

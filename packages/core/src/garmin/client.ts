@@ -43,7 +43,7 @@ function retryAfterSeconds(value: string | null): number | null {
 export class GarminClient {
   #key: string;
   #gate: GarminRequestGate;
-  #logger: Logger;
+  #logger: Pick<Logger, 'debug' | 'warn'>;
   #token: string | undefined;
   #fetch: typeof fetch;
   #signal: AbortSignal;
@@ -57,7 +57,7 @@ export class GarminClient {
       fetch?: typeof fetch;
       signal?: AbortSignal;
       onRequest?: () => Promise<void>;
-      logger?: Logger;
+      logger?: Pick<Logger, 'debug' | 'warn'>;
       gate?: GarminRequestGate;
       requestIntervalMs?: number;
     } = {},

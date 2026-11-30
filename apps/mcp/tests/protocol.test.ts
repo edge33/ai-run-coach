@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -11,6 +13,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { syntheticRun, syntheticWellness } from '../../../packages/core/tests/fixtures.ts';
+import { captureLogs } from '../../../packages/core/tests/logging-fixture.ts';
 import { buildMcpApp } from '../src/app.ts';
 import { createMcpServer } from '../src/tools.ts';
 
@@ -99,7 +102,8 @@ test('Streamable HTTP initializes, lists and calls tools; validates Origin and m
   const store = new Store(':memory:');
   await store.initialize();
   const config = loadConfig({ APP_ORIGINS: 'http://localhost' });
-  const app = buildMcpApp(store, config);
+  const { logger, entries } = captureLogs();
+  const app = buildMcpApp(store, config, logger);
   const headers = {
     accept: 'application/json, text/event-stream',
     'content-type': 'application/json',
@@ -142,6 +146,46 @@ test('Streamable HTTP initializes, lists and calls tools; validates Origin and m
       },
     });
     assert.equal(JSON.parse(call.json().result.content[0].text).run_count, 0);
+    const invalid = await app.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers,
+      payload: {
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'tools/call',
+        params: { name: 'get_run_samples', arguments: { id: 'private-record', limit: 101 } },
+      },
+    });
+    assert.equal(invalid.statusCode, 200);
+    assert.equal(invalid.json().result.isError, true);
+    const unknownMethod = await app.inject({
+      method: 'POST',
+      url: '/mcp',
+      headers,
+      payload: { jsonrpc: '2.0', id: 5, method: 'private-method' },
+    });
+    assert.equal(unknownMethod.json().error.code, -32601);
+
+    for (const rpc of [
+      { tool: 'get_data_status', method: 'tools/call', outcome: 'success', status: 200 },
+      { tool: 'get_run_samples', method: 'tools/call', outcome: 'tool_error', status: 200 },
+      { tool: undefined, method: 'unknown', outcome: 'rpc_error', status: 200 },
+    ]) {
+      const callLog = entries.find(
+        (entry) =>
+          entry.event === 'mcp_call' && entry.method === rpc.method && entry.tool === rpc.tool,
+      );
+      assert.equal(callLog?.outcome, rpc.outcome);
+      assert.equal(typeof callLog?.reqId, 'string');
+      const responseLog = entries.find(
+        (entry) => entry.event === 'http_request' && entry.reqId === callLog?.reqId,
+      );
+      assert.equal(responseLog?.route, '/mcp');
+      assert.equal(responseLog?.status, rpc.status);
+    }
+    assert.doesNotMatch(JSON.stringify(entries), /private-/);
+
     assert.equal(
       (
         await app.inject({
@@ -160,6 +204,80 @@ test('Streamable HTTP initializes, lists and calls tools; validates Origin and m
   }
 });
 
+test('disconnecting during an MCP tool call logs both aborted entries', {
+  timeout: 5000,
+}, async (t) => {
+  const store = new Store(':memory:');
+  await store.initialize();
+  let toolStarted = () => {};
+  const started = new Promise<void>((resolve) => {
+    toolStarted = resolve;
+  });
+  let releaseTool = () => {};
+  const release = new Promise<void>((resolve) => {
+    releaseTool = resolve;
+  });
+  let socketClosed = () => {};
+  const closed = new Promise<void>((resolve) => {
+    socketClosed = resolve;
+  });
+  const { logger, entries } = captureLogs();
+  const app = buildMcpApp(store, loadConfig({ APP_ORIGINS: 'http://localhost' }), logger);
+  t.mock.method(store, 'getRun', async () => {
+    toolStarted();
+    await release;
+    return null;
+  });
+  app.addHook('onRequest', async (_request, reply) => {
+    reply.raw.once('close', socketClosed);
+  });
+  try {
+    const address = await app.listen({ host: '127.0.0.1', port: 0 });
+    const request = httpRequest(`${address}/mcp`, {
+      method: 'POST',
+      signal: t.signal,
+      headers: {
+        Host: 'localhost',
+        Accept: 'application/json, text/event-stream',
+        'Content-Type': 'application/json',
+      },
+    });
+    request.on('error', () => {});
+    request.end(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'get_run', arguments: { id: 'private-record' } },
+      }),
+    );
+    await Promise.race([
+      started,
+      once(request, 'close').then(() => {
+        throw new Error('MCP socket closed before the tool started');
+      }),
+    ]);
+    request.destroy();
+    await closed;
+    releaseTool();
+    await app.close();
+
+    const aborted = entries.find((entry) => entry.event === 'http_request_aborted');
+    assert.equal(aborted?.route, '/mcp');
+    assert.equal(typeof aborted.reqId, 'string');
+    const calls = entries.filter((entry) => entry.event === 'mcp_call');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].reqId, aborted.reqId);
+    assert.equal(calls[0].tool, 'get_run');
+    assert.equal(calls[0].outcome, 'aborted');
+    assert.doesNotMatch(JSON.stringify(entries), /private-record/);
+  } finally {
+    releaseTool();
+    await app.close();
+    await store.close();
+  }
+});
+
 test('native TypeScript stdio process emits only MCP protocol and returns the same records', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'hub-stdio-'));
   const path = join(dir, 'db.sqlite');
@@ -170,10 +288,12 @@ test('native TypeScript stdio process emits only MCP protocol and returns the sa
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [resolve('src/stdio.ts')],
-    env: { ...process.env, SQLITE_PATH: path, WIKI_PATH: join(dir, 'wiki') } as Record<
-      string,
-      string
-    >,
+    env: {
+      ...process.env,
+      LOG_LEVEL: 'info',
+      SQLITE_PATH: path,
+      WIKI_PATH: join(dir, 'wiki'),
+    } as Record<string, string>,
     stderr: 'pipe',
   });
   try {
@@ -186,6 +306,62 @@ test('native TypeScript stdio process emits only MCP protocol and returns the sa
     });
     const result = await client.callTool({ name: 'get_data_status', arguments: {} });
     assert.equal(JSON.parse((result.content as { text: string }[])[0].text).run_count, 0);
+    const invalid = await client.callTool({
+      name: 'get_run_samples',
+      arguments: { id: 'private-record', limit: 101 },
+    });
+    assert.equal(invalid.isError, true);
+    const unknown = await client.callTool({ name: 'private-tool-name', arguments: {} });
+    assert.equal(unknown.isError, true);
+
+    await client.close();
+    const calls = stderr
+      .trim()
+      .split('\n')
+      .filter((line) => line.startsWith('{'))
+      .map((line) => JSON.parse(line))
+      .filter((entry) => entry.event === 'mcp_call');
+    assert.deepEqual(
+      calls.map(({ method, tool, outcome, level, transport }) => ({
+        method,
+        tool,
+        outcome,
+        level,
+        transport,
+      })),
+      [
+        {
+          method: 'initialize',
+          tool: undefined,
+          outcome: 'success',
+          level: 30,
+          transport: 'stdio',
+        },
+        {
+          method: 'tools/call',
+          tool: 'get_data_status',
+          outcome: 'success',
+          level: 30,
+          transport: 'stdio',
+        },
+        {
+          method: 'tools/call',
+          tool: 'get_run_samples',
+          outcome: 'tool_error',
+          level: 40,
+          transport: 'stdio',
+        },
+        {
+          method: 'tools/call',
+          tool: undefined,
+          outcome: 'tool_error',
+          level: 40,
+          transport: 'stdio',
+        },
+      ],
+    );
+    assert.ok(calls[1].bytes > 0);
+    assert.doesNotMatch(stderr, /private-|run_count/);
   } finally {
     await client.close();
     await rm(dir, { recursive: true });
