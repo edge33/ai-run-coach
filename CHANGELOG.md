@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/edge33/ai-run-coach/compare/v0.2.1...v0.2.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* explain MCP plan acceptance conflicts ([#58](https://github.com/edge33/ai-run-coach/issues/58)) ([707d87f](https://github.com/edge33/ai-run-coach/commit/707d87f03fae39b234d58e0499af691084ce157e))
+
 ## [0.2.1](https://github.com/edge33/ai-run-coach/compare/v0.2.0...v0.2.1) (2026-11-30)
 
 
