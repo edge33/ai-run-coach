@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { runSampleSchema } from '@hub/contracts';
-import { loadConfig } from '@hub/core';
+import { CoachingWiki, loadConfig } from '@hub/core';
 import { Store } from '@hub/db';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -476,5 +476,121 @@ test('MCP persists draft plans, explicit acceptance and attributed journal entri
     await server.close();
     await store.close();
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('HTTP plan revision conflicts explain recovery and log only the error code', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'hub-coaching-conflict-'));
+  const wiki = new CoachingWiki(dir);
+  const store = new Store(':memory:');
+  await store.initialize();
+  const { logger, entries } = captureLogs();
+  const app = buildMcpApp(
+    store,
+    loadConfig({ WIKI_PATH: dir, APP_ORIGINS: 'http://localhost' }),
+    logger,
+  );
+  t.after(async () => {
+    await app.close();
+    await store.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const target = { plan_id: 'private-plan', version: 1 };
+  const draft = {
+    plan_id: target.plan_id,
+    operation_id: randomUUID(),
+    expected_version: 0,
+    plan: {
+      start: '2026-11-16',
+      end: '2026-11-22',
+      timezone: 'Europe/Rome',
+      objective: 'Consistent running',
+      context: 'User has three available days',
+      evidence: 'User report on 2026-11-15',
+      change_reason: 'Initial plan',
+      sessions: [],
+    },
+  };
+  await wiki.savePlan(draft);
+  const decision = {
+    operation_id: randomUUID(),
+    expected_revision: null,
+    action: 'accept' as const,
+    target,
+    confirmation: 'private-confirmation',
+  };
+  const accepted = await wiki.decidePlan(decision);
+  assert.ok(accepted.revision);
+  await wiki.savePlan({
+    ...draft,
+    operation_id: randomUUID(),
+    expected_version: 1,
+    plan: { ...draft.plan, change_reason: 'Updated draft' },
+  });
+  const expectedRevision = randomUUID();
+  const operationId = randomUUID();
+  const response = await app.inject({
+    method: 'POST',
+    url: '/mcp',
+    headers: {
+      accept: 'application/json, text/event-stream',
+      'content-type': 'application/json',
+    },
+    payload: {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: {
+        name: 'decide_training_plan',
+        arguments: { ...decision, expected_revision: expectedRevision, operation_id: operationId },
+      },
+    },
+  });
+  assert.equal(response.statusCode, 200);
+  const { result } = response.json();
+  assert.equal(result.isError, true);
+  assert.match(
+    result.content[0].text,
+    /expected_revision.*list_training_plans.*active is non-null.*read_training_plan/,
+  );
+  assert.match(
+    result.content[0].text,
+    /If the revisions differ, start again with list_training_plans/,
+  );
+  assert.match(
+    result.content[0].text,
+    /revision from the same list_training_plans response.*expected_revision.*fresh operation_id/,
+  );
+  assert.deepEqual(result.structuredContent.error, {
+    code: 'PLAN_REVISION_CONFLICT',
+    expected_revision: expectedRevision,
+    current_revision: accepted.revision,
+    active: target,
+  });
+  const listed = await wiki.listPlans({});
+  assert.equal(listed.revision, accepted.revision);
+  assert.deepEqual(listed.active, target);
+  assert.equal(listed.items[0].latest_version, 2);
+
+  const callLog = entries.find((entry) => entry.event === 'mcp_call');
+  const requestLog = entries.find((entry) => entry.event === 'http_request');
+  assert.equal(callLog?.level, 40);
+  assert.equal(callLog?.tool, 'decide_training_plan');
+  assert.equal(callLog?.outcome, 'tool_error');
+  assert.equal(callLog?.error_code, 'PLAN_REVISION_CONFLICT');
+  assert.equal(typeof callLog?.reqId, 'string');
+  assert.equal(requestLog?.reqId, callLog.reqId);
+  assert.equal(requestLog?.status, 200);
+
+  const logs = JSON.stringify(entries);
+  for (const value of [
+    target.plan_id,
+    decision.confirmation,
+    accepted.revision,
+    expectedRevision,
+    operationId,
+  ]) {
+    assert.ok(!logs.includes(value));
   }
 });

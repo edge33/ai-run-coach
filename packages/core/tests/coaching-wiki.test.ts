@@ -143,7 +143,7 @@ test('optimistic writes and decisions reject stale changes and conflicting retri
       operation_id: randomUUID(),
       target: { plan_id: 'base', version: 2 },
     }),
-    /acceptance changed/,
+    /expected_revision does not match/,
   );
   await assert.rejects(wiki.decidePlan({ ...accept, confirmation: 'Different' }), /Operation ID/);
   const next = await wiki.decidePlan({

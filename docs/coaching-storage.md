@@ -46,6 +46,16 @@ that a statement came from the athlete; the connected agent must obtain it befor
 Acceptance atomically supersedes any previous active version, including one from a different plan.
 Cancellation clears the active reference. An accepted version can later be reaccepted explicitly.
 
+Copy the `revision` from `list_training_plans` into `expected_revision`, including an explicit null.
+It tracks acceptance and cancellation. The `latest_version` field counts saved versions of a
+particular plan. If the acceptance revision differs, the tool returns `PLAN_REVISION_CONFLICT`
+in `structuredContent.error` with the submitted `expected_revision`, `current_revision`, and
+`active` plan reference. Reread the list before retrying. If `active` is non-null, pass that
+reference to `read_training_plan` and review that version. If the read reports a different
+revision from the list, start again with `list_training_plans`. Obtain renewed confirmation if
+the change affects the athlete's agreement. To retry, use the revision from the same list
+response as `expected_revision` and generate a fresh operation ID.
+
 Status is derived from immutable versions and the acceptance history: `draft`, `accepted`,
 `superseded` or `cancelled`. A plan schedule never establishes workout completion. Use Garmin
 activities and explicitly attributed athlete reports for actual completion.
