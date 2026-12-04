@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.1](https://github.com/edge33/ai-run-coach/compare/v0.3.0...v0.3.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @garmin/fitsdk to v21.223.0 ([#65](https://github.com/edge33/ai-run-coach/issues/65)) ([51d8c38](https://github.com/edge33/ai-run-coach/commit/51d8c38cc9fb9734d7d20dffd65a5ed98217a90c))
+* **deps:** update ghcr.io/pnpm/pnpm docker tag to v12.26.0 ([#68](https://github.com/edge33/ai-run-coach/issues/68)) ([7575bde](https://github.com/edge33/ai-run-coach/commit/7575bde48807faa109bfe3af4367603160a03bff))
+* **deps:** update node.js to v26.14.0 ([#62](https://github.com/edge33/ai-run-coach/issues/62)) ([d635f9c](https://github.com/edge33/ai-run-coach/commit/d635f9cfaac6de49b29633bdae53951a02dde9a7))
+
 ## [0.3.0](https://github.com/edge33/ai-run-coach/compare/v0.2.2...v0.3.0) (2026-11-30)
 
 
