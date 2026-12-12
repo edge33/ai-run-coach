@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.2](https://github.com/edge33/ai-run-coach/compare/v0.3.1...v0.3.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/react-query to v5.108.6 ([#72](https://github.com/edge33/ai-run-coach/issues/72)) ([4c20a05](https://github.com/edge33/ai-run-coach/commit/4c20a05f1f0e63a78713ef3ff838f626fcb13dcb))
+* **deps:** update dependency @tanstack/react-query to v5.108.7 ([#78](https://github.com/edge33/ai-run-coach/issues/78)) ([4bab71f](https://github.com/edge33/ai-run-coach/commit/4bab71f2c1ed71b7fa878c146dc58c3c4d4e647e))
+* **deps:** update dependency fastify to v5.12.9 ([#86](https://github.com/edge33/ai-run-coach/issues/86)) ([2f3fee1](https://github.com/edge33/ai-run-coach/commit/2f3fee1339657c811b5842e1091cc0cd59fed68a))
+* **deps:** update dependency fflate to v0.8.4 ([#74](https://github.com/edge33/ai-run-coach/issues/74)) ([22ead5f](https://github.com/edge33/ai-run-coach/commit/22ead5fc02b07ac2eeb09e6574543d4b9d4f009a))
+* **deps:** update ghcr.io/pnpm/pnpm docker tag to v12.28.0 ([#75](https://github.com/edge33/ai-run-coach/issues/75)) ([6dbf2f2](https://github.com/edge33/ai-run-coach/commit/6dbf2f26c9bba9b874d66c0583d2b90376da348b))
+* **deps:** update ghcr.io/pnpm/pnpm docker tag to v12.29.0 ([#83](https://github.com/edge33/ai-run-coach/issues/83)) ([85387ee](https://github.com/edge33/ai-run-coach/commit/85387ee7febf7a1e83717c35b8ef457f7fa44a15))
+* **deps:** update node.js to v26.15.0 ([#82](https://github.com/edge33/ai-run-coach/issues/82)) ([fb7519a](https://github.com/edge33/ai-run-coach/commit/fb7519a1e061e37b95f01422195c3273bbf77190))
+
 ## [0.3.1](https://github.com/edge33/ai-run-coach/compare/v0.3.0...v0.3.1) (2026-12-04)
 
 
