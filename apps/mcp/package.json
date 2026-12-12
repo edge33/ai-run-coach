@@ -15,7 +15,7 @@
     "@hub/core": "workspace:*",
     "@hub/db": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
-    "fastify": "5.12.8",
+    "fastify": "5.12.9",
     "zod": "4.6.7"
   }
 }
