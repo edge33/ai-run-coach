@@ -21,8 +21,14 @@
   },
   "packageRules": [
     {
+      "matchManagers": ["npm"],
+      "matchDepTypes": ["dependencies", "optionalDependencies"],
+      "semanticCommitType": "fix"
+    },
+    {
       "matchPackageNames": ["node"],
-      "groupName": "Node.js"
+      "groupName": "Node.js",
+      "semanticCommitType": "fix"
     },
     {
       "matchPackageNames": ["@biomejs/biome"],

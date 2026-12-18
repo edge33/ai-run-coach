@@ -72,8 +72,9 @@ Actions. Node, pnpm and Biome pins are grouped; automerge is off. Weekly lockfil
 keeps indirect dependencies current. Renovate proposes SHA-256 digest pins for registry images
 and keeps them updated. The Compose `running-data-hub:local` image is excluded.
 
-Runtime dependency and Dockerfile updates use `fix:` titles for Release Please. Keep that prefix
-when merging; check Node/pnpm versions together and run manual image validation for Docker changes.
+Renovate uses `fix(deps):` for production dependencies, Node.js versions and Dockerfile updates.
+Keep that prefix when merging so Release Please picks up the change. Check Node and pnpm versions
+together and run manual image validation for Docker changes.
 
 ## Documentation
 
