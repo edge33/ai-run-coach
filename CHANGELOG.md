@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.3.3](https://github.com/edge33/ai-run-coach/compare/v0.3.2...v0.3.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @modelcontextprotocol/sdk to v1.32.3 ([#96](https://github.com/edge33/ai-run-coach/issues/96)) ([bbfffc6](https://github.com/edge33/ai-run-coach/commit/bbfffc6fa6649141de00b33522a6566ebc99c773))
+* **deps:** update dependency @tanstack/react-query to v5.108.8 ([#97](https://github.com/edge33/ai-run-coach/issues/97)) ([c482c4c](https://github.com/edge33/ai-run-coach/commit/c482c4cc46e92b2e1f431fa590237e8949b31c86))
+* **deps:** update dependency fastify to v5.12.10 ([#92](https://github.com/edge33/ai-run-coach/issues/92)) ([215dc21](https://github.com/edge33/ai-run-coach/commit/215dc21643df85d370046877df9d8ecd5577b5c1))
+* **deps:** update dependency kysely to v0.29.10 ([#95](https://github.com/edge33/ai-run-coach/issues/95)) ([d308c4b](https://github.com/edge33/ai-run-coach/commit/d308c4b2ed8f57725bb7f56607d225927fed822b))
+* **deps:** update ghcr.io/pnpm/pnpm docker tag to v12.30.0 ([#94](https://github.com/edge33/ai-run-coach/issues/94)) ([1310254](https://github.com/edge33/ai-run-coach/commit/13102544578feabe4aa67449068b598945b8d414))
+* **deps:** update ghcr.io/pnpm/pnpm docker tag to v12.30.1 ([#98](https://github.com/edge33/ai-run-coach/issues/98)) ([8e16567](https://github.com/edge33/ai-run-coach/commit/8e16567a6d33789a842566b8651329134198cbd8))
+* **deps:** update node.js to v26.15.1 ([#99](https://github.com/edge33/ai-run-coach/issues/99)) ([5f429d3](https://github.com/edge33/ai-run-coach/commit/5f429d3c6df30c347a176d41ee3e4a6c71b6270b))
+
 ## [0.3.2](https://github.com/edge33/ai-run-coach/compare/v0.3.1...v0.3.2) (2026-12-12)
 
 
