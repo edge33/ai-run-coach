@@ -1,4 +1,4 @@
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS base
+FROM node:26.15.1-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e AS base
 COPY --from=ghcr.io/pnpm/pnpm:12.30.0@sha256:bdf57aeab28e9ebf9c0f0c56b19f6211c919e2d7b7d485542ec99bd4aa842f37 /opt/pnpm /opt/pnpm
 RUN ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm
 WORKDIR /app
@@ -16,7 +16,7 @@ RUN pnpm --filter @hub/web build
 FROM base AS production-dependencies
 RUN pnpm install --prod --frozen-lockfile
 
-FROM node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f AS runtime
+FROM node:26.15.1-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e AS runtime
 ENV NODE_ENV=production HOST=127.0.0.1 PORT=3000 MCP_PORT=3001 \
     SQLITE_PATH=/app/data/db/coach.sqlite WIKI_PATH=/app/data/athlete_wiki
 RUN apt-get update && apt-get install -y --no-install-recommends nginx tini util-linux && rm -rf /var/lib/apt/lists/*
