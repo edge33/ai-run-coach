@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.4](https://github.com/edge33/ai-run-coach/compare/v0.3.3...v0.3.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* **deps:** update node.js to 83b11e2 ([#105](https://github.com/edge33/ai-run-coach/issues/105)) ([63c841c](https://github.com/edge33/ai-run-coach/commit/63c841c58ce84601994ca965ee47f7c1bbdec5ae))
+* **deps:** update node.js to 91800df ([#107](https://github.com/edge33/ai-run-coach/issues/107)) ([d771091](https://github.com/edge33/ai-run-coach/commit/d7710917faa84c5497c31a7975715cec6b9a029b))
+
 ## [0.3.3](https://github.com/edge33/ai-run-coach/compare/v0.3.2...v0.3.3) (2026-12-18)
 
 
