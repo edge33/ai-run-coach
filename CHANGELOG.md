@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.4](https://github.com/edge33/ai-run-coach/compare/v0.3.3...v0.3.4) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @tanstack/react-query to v5.108.9 ([#104](https://github.com/edge33/ai-run-coach/issues/104)) ([3540ba2](https://github.com/edge33/ai-run-coach/commit/3540ba2926ec64787651475e97dc96c787c774ed))
+* **deps:** update ghcr.io/pnpm/pnpm docker tag to v12.31.0 ([#113](https://github.com/edge33/ai-run-coach/issues/113)) ([8f35afa](https://github.com/edge33/ai-run-coach/commit/8f35afaf76526c67fe35c0e60e8de2d98d6d264e))
+* **deps:** update node.js to 83b11e2 ([#105](https://github.com/edge33/ai-run-coach/issues/105)) ([63c841c](https://github.com/edge33/ai-run-coach/commit/63c841c58ce84601994ca965ee47f7c1bbdec5ae))
+* **deps:** update node.js to 91800df ([#107](https://github.com/edge33/ai-run-coach/issues/107)) ([d771091](https://github.com/edge33/ai-run-coach/commit/d7710917faa84c5497c31a7975715cec6b9a029b))
+
 ## [0.3.3](https://github.com/edge33/ai-run-coach/compare/v0.3.2...v0.3.3) (2026-12-18)
 
 
